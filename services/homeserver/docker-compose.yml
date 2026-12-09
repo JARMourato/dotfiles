@@ -1,7 +1,7 @@
 services:
   # Core Download Client
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:latest
+    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls491
     container_name: qbittorrent
     environment:
       - PUID=${PUID}
@@ -9,8 +9,16 @@ services:
       - TZ=${TZ}
       - WEBUI_PORT=8080
     volumes:
-      - /Volumes/4TB/DockerContainers/Qbittorrent:/config
-      - /Volumes/Media/Downloads:/downloads
+      - /Users/jarmourato/HomeServer/DockerContainers/Qbittorrent:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /downloads
+
+        volume:
+
+          subpath: Downloads
     ports:
       - 8080:8080
       - 6881:6881
@@ -18,51 +26,85 @@ services:
     restart: unless-stopped
 
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr:latest
+    image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls170
     container_name: prowlarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
+      # Prowlarr 3 runs on .NET 10, which took SIGILL on this M4 in Jellyfin (SME but no SVE).
+      # See memory: s6-hidden-app-crashes.
+      - DOTNET_EnableArm64Sve=0
     volumes:
-      - /Volumes/4TB/DockerContainers/Prowlarr:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Prowlarr:/config
     ports:
       - 9696:9696
     restart: unless-stopped
 
   sonarr:
-    image: lscr.io/linuxserver/sonarr:latest
+    image: lscr.io/linuxserver/sonarr:4.0.20.3014-ls7
     container_name: sonarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/Sonarr:/config
-      - "/Volumes/Media/Tape/TV Shows/Airing:/tv-airing"
-      - "/Volumes/Media/Tape/TV Shows/Archive:/tv-archive"
-      - /Volumes/Media/Downloads:/downloads
+      - /Users/jarmourato/HomeServer/DockerContainers/Sonarr:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /tv-airing
+
+        volume:
+
+          subpath: Tape/TV Shows/Airing
+      - type: volume
+        source: homeserver_media
+        target: /tv-archive
+        volume:
+          subpath: Tape/TV Shows/Archive
+      - type: volume
+        source: homeserver_media
+        target: /downloads
+        volume:
+          subpath: Downloads
     ports:
       - 8989:8989
     restart: unless-stopped
 
   radarr:
-    image: lscr.io/linuxserver/radarr:latest
+    image: lscr.io/linuxserver/radarr:7.0.3.10918-ls329
     container_name: radarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
+      # Radarr 7 runs on .NET 10, which took SIGILL on this M4 in Jellyfin (SME but no SVE).
+      # See memory: s6-hidden-app-crashes.
+      - DOTNET_EnableArm64Sve=0
     volumes:
-      - /Volumes/4TB/DockerContainers/Radarr:/config
-      - /Volumes/Media/Tape/Movies:/movies
-      - /Volumes/Media/Downloads:/downloads
+      - /Users/jarmourato/HomeServer/DockerContainers/Radarr:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /movies
+
+        volume:
+
+          subpath: Tape/Movies
+      - type: volume
+        source: homeserver_media
+        target: /downloads
+        volume:
+          subpath: Downloads
     ports:
       - 7878:7878
     restart: unless-stopped
 
   unpackerr:
-    image: golift/unpackerr:latest
+    image: golift/unpackerr:1.1.0
     container_name: unpackerr
     environment:
       - PUID=${PUID}
@@ -72,20 +114,34 @@ services:
       - UN_SONARR_0_API_KEY=${SONARR_API_KEY}
       - UN_RADARR_0_URL=http://radarr:7878
       - UN_RADARR_0_API_KEY=${RADARR_API_KEY}
+      # unpackerr 0.16.0 introduced default extract size caps (Sonarr 20GB,
+      # Radarr 75GB) where there were none. Anything larger silently fails to
+      # extract and the import stalls with no error. 0 = unlimited, restoring
+      # 0.15.x behaviour. Must be literal 0 - empty means 'use the default'.
+      - UN_SONARR_0_MAX_BYTES=0
+      - UN_RADARR_0_MAX_BYTES=0
       - UN_INTERVAL=1m
       - UN_START_DELAY=1m
       - UN_RETRY_DELAY=5m
       - UN_MAX_RETRIES=10
       - UN_DEBUG=false
     volumes:
-      - /Volumes/Media/Downloads:/downloads
+      - type: volume
+
+        source: homeserver_media
+
+        target: /downloads
+
+        volume:
+
+          subpath: Downloads
     restart: unless-stopped
     depends_on:
       - sonarr
       - radarr
 
   flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
     container_name: flaresolverr
     environment:
       - LOG_LEVEL=info
@@ -97,16 +153,24 @@ services:
     restart: unless-stopped
 
   # Request Management
-  jellyseerr:
-    image: fallenbagel/jellyseerr:latest
-    container_name: jellyseerr
+  seerr:
+    image: ghcr.io/seerr-team/seerr:v3.5.2
+    init: true
+    container_name: seerr
     environment:
       - LOG_LEVEL=debug
       - TZ=${TZ}
+      - PORT=5055
     ports:
       - 5055:5055
     volumes:
-      - /Volumes/4TB/DockerContainers/Jellyseerr:/app/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Jellyseerr:/app/config
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/status || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
     restart: unless-stopped
     depends_on:
       - sonarr
@@ -114,139 +178,183 @@ services:
 
   # Subtitle Management
   bazarr:
-    image: lscr.io/linuxserver/bazarr:latest
+    image: lscr.io/linuxserver/bazarr:v1.6.2-ls374
     container_name: bazarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/Bazarr:/config
-      - "/Volumes/Media/Tape/TV Shows:/tv"
-      - /Volumes/Media/Tape/Movies:/movies
+      - /Users/jarmourato/HomeServer/DockerContainers/Bazarr:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /tv
+
+        volume:
+
+          subpath: Tape/TV Shows
+      - type: volume
+        source: homeserver_media
+        target: /movies
+        volume:
+          subpath: Tape/Movies
     ports:
       - 6767:6767
     restart: unless-stopped
 
   tautulli:
-    image: lscr.io/linuxserver/tautulli:latest
+    image: lscr.io/linuxserver/tautulli:v2.19.1-ls253
     container_name: tautulli
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/Tautulli:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Tautulli:/config
     ports:
       - 8181:8181
     restart: unless-stopped
 
-  # tdarr:
-  #   image: ghcr.io/haveagitgat/tdarr:latest
-  #   container_name: tdarr
-  #   environment:
-  #     - PUID=${PUID}
-  #     - PGID=${PGID}
-  #     - TZ=${TZ}
-  #     - UMASK_SET=002
-  #     - serverIP=0.0.0.0
-  #     - serverPort=8266
-  #     - webUIPort=8265
-  #   volumes:
-  #     - /Volumes/4TB/DockerContainers/Tdarr/server:/app/server
-  #     - /Volumes/4TB/DockerContainers/Tdarr/configs:/app/configs
-  #     - /Volumes/4TB/DockerContainers/Tdarr/logs:/app/logs
-  #     - /Volumes/4TB/DockerContainers/Tdarr/transcode_cache:/temp
-  #     - "/Volumes/Media/Tape/TV Shows:/tv"
-  #     - /Volumes/Media/Tape/Movies:/movies
-  #   ports:
-  #     - 8265:8265 # webUI port
-  #     - 8266:8266 # server port
-  #   restart: unless-stopped
-
-
-  notifiarr:
-    image: golift/notifiarr:latest
-    container_name: notifiarr
+  # Tracearr - Multi-server monitoring (Plex, Jellyfin, Emby) with sharing detection
+  tracearr:
+    image: ghcr.io/connorgallopo/tracearr:supervised-3.3.0
+    container_name: tracearr
     environment:
-      - DN_API_KEY=${NOTIFIARR_API_KEY}
-      - DN_SONARR_0_URL=http://sonarr:8989
-      - DN_SONARR_0_API_KEY=${SONARR_API_KEY}
-      - DN_RADARR_0_URL=http://radarr:7878
-      - DN_RADARR_0_API_KEY=${RADARR_API_KEY}
-      - DN_PROWLARR_0_URL=http://prowlarr:9696
-      - DN_PROWLARR_0_API_KEY=${PROWLARR_API_KEY}
-      - DN_QBIT_0_URL=http://qbittorrent:8080
-      - DN_QBIT_0_USER=${QBIT_USER}
-      - DN_QBIT_0_PASS=${QBIT_PASS}
-      - DN_PLEX_URL=http://host.docker.internal:32400
-      - DN_PLEX_TOKEN=${PLEX_TOKEN}
-      - DN_TAUTULLI_0_URL=http://tautulli:8181
-      - DN_TAUTULLI_0_API_KEY=${TAUTULLI_API_KEY}
-      - TZ=${TZ}
+      - JWT_SECRET=${JWT_SECRET}
+      - COOKIE_SECRET=${COOKIE_SECRET}
+      - LOG_LEVEL=info
     volumes:
-      - /Volumes/4TB/DockerContainers/Notifiarr:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Tracearr/data:/app/data
+      - /Users/jarmourato/HomeServer/DockerContainers/Tracearr/logs:/var/log/supervisor
     ports:
-      - 5454:5454
+      - 3000:3000
     restart: unless-stopped
 
-  # Calibre-Web-Automated - eBook library management
-  calibre-web-automated:
-    image: crocodilestick/calibre-web-automated:latest
-    container_name: calibre-web-automated
+  # Wizarr - User invitation management for Plex/Jellyfin
+  wizarr:
+    image: ghcr.io/wizarrrr/wizarr:v2026.9.1
+    container_name: wizarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/CalibreWebAutomated:/config
-      - /Volumes/Media/Downloads/BooksIngest:/cwa-book-ingest
-      - /Volumes/Media/Tape/Books:/calibre-library
+      - /Users/jarmourato/HomeServer/DockerContainers/Wizarr:/data
+    ports:
+      - 5690:5690
+    restart: unless-stopped
+
+  # Dispatcharr - IPTV stream and EPG management with HDHomeRun emulation
+  dispatcharr:
+    image: ghcr.io/dispatcharr/dispatcharr:0.34.1
+    container_name: dispatcharr
+    environment:
+      - DISPATCHARR_ENV=aio
+      - REDIS_HOST=localhost
+      - CELERY_BROKER_URL=redis://localhost:6379/0
+      - DISPATCHARR_LOG_LEVEL=info
+      - TZ=${TZ}
+    volumes:
+      - /Users/jarmourato/HomeServer/DockerContainers/Dispatcharr:/data
+    ports:
+      - 9191:9191
+    restart: unless-stopped
+
+  # Posterizarr - Custom poster generator for Plex/Jellyfin
+  posterizarr:
+    image: ghcr.io/fscorrupt/posterizarr:4.0.6
+    container_name: posterizarr
+    user: "${PUID}:${PGID}"
+    environment:
+      - TZ=${TZ}
+      - TERM=xterm
+      - RUN_TIME=disabled
+    volumes:
+      - /Users/jarmourato/HomeServer/DockerContainers/Posterizarr/config:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Posterizarr/assets:/assets
+      - /Users/jarmourato/HomeServer/DockerContainers/Posterizarr/assetsbackup:/assetsbackup
+      - /Users/jarmourato/HomeServer/DockerContainers/Posterizarr/manualassets:/manualassets
+    ports:
+      - 8000:8000
+    restart: unless-stopped
+
+  # Calibre-Web-Automated - eBook library management
+  calibre-web-automated:
+    image: crocodilestick/calibre-web-automated:v4.0.8
+    container_name: calibre-web-automated
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - NETWORK_SHARE_MODE=true
+    volumes:
+      - /Users/jarmourato/HomeServer/DockerContainers/CalibreWebAutomated:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /cwa-book-ingest
+
+        volume:
+
+          subpath: Downloads/BooksIngest
+      - type: volume
+        source: homeserver_media
+        target: /calibre-library
+        volume:
+          subpath: Tape/Books
     ports:
       - 8083:8083
     restart: unless-stopped
+    # Override the image's 3s healthcheck timeout: too tight when Kometa
+    # saturates VM I/O and starves CWA for a few seconds at a time.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8083/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
 
-  # COPS - Calibre OPDS PHP Server (lightweight alternative)
-  # cops:
-  #   image: lscr.io/linuxserver/cops:latest
-  #   container_name: cops
-  #   environment:
-  #     - PUID=${PUID}
-  #     - PGID=${PGID}
-  #     - TZ=${TZ}
-  #   volumes:
-  #     - /Volumes/4TB/DockerContainers/COPS:/config
-  #     - /Volumes/Media/Tape/Books:/books
-  #   ports:
-  #     - 8084:80
-  #   restart: unless-stopped
 
   # Komga - Magazine Management
   komga:
-    image: gotson/komga:latest
+    image: gotson/komga:1.30.2
     container_name: komga
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/Komga:/config
-      - /Volumes/Media/Tape/Magazines:/data
+      - /Users/jarmourato/HomeServer/DockerContainers/Komga:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /data
+
+        volume:
+
+          subpath: Tape/Magazines
     ports:
       - 8085:25600
     restart: unless-stopped
 
   # Kometa - Plex Meta Manager for automatic collections and metadata
   kometa:
-    image: kometateam/kometa:latest
+    image: kometateam/kometa:v2.5.5
     container_name: kometa
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
       - KOMETA_CONFIG=/config/config.yml
+      # Runs as a scheduler daemon, firing once daily at KOMETA_TIME.
+      # Do NOT set KOMETA_RUN=True here: it makes Kometa run once and exit,
+      # which combined with `restart: unless-stopped` caused an endless
+      # restart loop (~180 full library scans/day, 3472 restarts).
       - KOMETA_TIME=03:00
-      - KOMETA_RUN=True
       - KOMETA_LOG_LEVEL=INFO
       - KOMETA_RADARR_TOKEN=${RADARR_API_KEY}
       - KOMETA_SONARR_TOKEN=${SONARR_API_KEY}
@@ -254,37 +362,50 @@ services:
       - KOMETA_TMDB_APIKEY=${TMDB_API_KEY}
       - KOMETA_OMDB_APIKEY=${OMDB_API_KEY}
     volumes:
-      - /Volumes/4TB/DockerContainers/Kometa:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Kometa:/config
     restart: unless-stopped
 
   # Audiobookshelf - Audiobook and podcast server
   audiobookshelf:
-    image: ghcr.io/advplyr/audiobookshelf:latest
+    image: ghcr.io/advplyr/audiobookshelf:2.38.0
     container_name: audiobookshelf
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/Audiobookshelf:/config
-      - /Volumes/4TB/DockerContainers/Audiobookshelf/metadata:/metadata
-      - /Volumes/Media/Tape/Audiobooks:/audiobooks
-      - /Volumes/Media/Tape/Podcasts:/podcasts
+      - /Users/jarmourato/HomeServer/DockerContainers/Audiobookshelf:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Audiobookshelf/metadata:/metadata
+      - type: volume
+
+        source: homeserver_media
+
+        target: /audiobooks
+
+        volume:
+
+          subpath: Tape/Audiobooks/books
+      - type: volume
+        source: homeserver_media
+        target: /podcasts
+        volume:
+          subpath: Tape/Podcasts
     ports:
       - 13378:80
     restart: unless-stopped
 
   # Recyclarr - TRaSH Guides Automation
   recyclarr:
-    image: ghcr.io/recyclarr/recyclarr:latest
+    image: ghcr.io/recyclarr/recyclarr:9.0.0
     container_name: recyclarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
-      - RECYCLARR_CREATE_CONFIG=true
+      # v9 runs as a server with its own daily schedule (midnight; set in settings.yml) and needs a key of 32+ chars.
+      - RECYCLARR_API_KEY=${RECYCLARR_API_KEY}
     volumes:
-      - /Volumes/4TB/DockerContainers/Recyclarr:/config
+      - /Users/jarmourato/HomeServer/DockerContainers/Recyclarr:/config
     restart: unless-stopped
     depends_on:
       - sonarr
@@ -292,37 +413,23 @@ services:
 
   # Dashboard Services  
   homarr:
-    image: ghcr.io/ajnart/homarr:latest
+    image: ghcr.io/ajnart/homarr:0.16.1
     container_name: homarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
+      - HOSTNAME=0.0.0.0
     volumes:
-      - /Volumes/4TB/DockerContainers/Homarr/configs:/app/data/configs
-      - /Volumes/4TB/DockerContainers/Homarr/icons:/app/public/icons
-      - /Volumes/4TB/DockerContainers/Homarr/data:/data
+      - /Users/jarmourato/HomeServer/DockerContainers/Homarr/configs:/app/data/configs
+      - /Users/jarmourato/HomeServer/DockerContainers/Homarr/icons:/app/public/icons
+      - /Users/jarmourato/HomeServer/DockerContainers/Homarr/data:/data
     ports:
       - 7575:7575
     restart: unless-stopped
 
-  dashy:
-    image: lissy93/dashy:latest
-    container_name: dashy
-    environment:
-      - PUID=${PUID}
-      - PGID=${PGID}
-      - TZ=${TZ}
-      - PORT=4000
-    volumes:
-      - /Volumes/4TB/DockerContainers/Dashy:/app/public
-    ports:
-      - 4000:4000
-    restart: unless-stopped
 
-  # User Management
-
-  # Media Processing
+  # Media Processing (disabled)
   # tdarr:
   #   image: ghcr.io/haveagitgat/tdarr:latest
   #   container_name: tdarr
@@ -335,10 +442,10 @@ services:
   #     - serverPort=8266
   #     - webUIPort=8265
   #   volumes:
-  #     - /Volumes/4TB/DockerContainers/Tdarr/server:/app/server
-  #     - /Volumes/4TB/DockerContainers/Tdarr/configs:/app/configs
-  #     - /Volumes/4TB/DockerContainers/Tdarr/logs:/app/logs
-  #     - /Volumes/4TB/DockerContainers/Tdarr/transcode_cache:/temp
+  #     - /Users/jarmourato/HomeServer/DockerContainers/Tdarr/server:/app/server
+  #     - /Users/jarmourato/HomeServer/DockerContainers/Tdarr/configs:/app/configs
+  #     - /Users/jarmourato/HomeServer/DockerContainers/Tdarr/logs:/app/logs
+  #     - /Users/jarmourato/HomeServer/DockerContainers/Tdarr/transcode_cache:/temp
   #     - "/Volumes/Media/Tape/TV Shows:/tv"
   #     - /Volumes/Media/Tape/Movies:/movies
   #   ports:
@@ -347,33 +454,102 @@ services:
   #   restart: unless-stopped
 
 
-  # Book Downloading Interface (integrates with existing Calibre-Web-Automated)
-  calibre-book-downloader:
-    image: ghcr.io/calibrain/calibre-web-automated-book-downloader:latest
-    container_name: calibre-book-downloader
+  # Book requests (Shelfarr). Replaced Shelfmark on 2026-12-02: Z-Library's website bot-walls this
+  # connection, and Shelfarr logs in to Z-Library's app API instead. Finished ebooks go to CWA's
+  # ingest folder; it never mounts the Calibre library. API at /api/v1 (tokens: Profile > API tokens).
+  shelfarr:
+    image: ghcr.io/pedro-revez-silva/shelfarr:2026.11.16.1
+    container_name: shelfarr
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
-      - FLASK_PORT=8084
-      - LOG_LEVEL=info
-      - BOOK_LANGUAGE=en
-      - USE_BOOK_TITLE=true
-      - APP_ENV=prod
-      - INGEST_DIR=/cwa-book-ingest
-      - SUPPORTED_FORMATS=epub
-      - PRIORITIZE_WELIB=false
+      - SOLID_QUEUE_IN_PUMA=1
     volumes:
-      - /Volumes/4TB/DockerContainers/CalibreBookDownloader:/config
-      - /Volumes/Media/Downloads/BooksIngest:/cwa-book-ingest
-      - /Volumes/Media/Tape/Books:/calibre-library
+      # SQLite database and auto-generated secret key: kept on the Mac, not the NAS
+      - /Users/jarmourato/HomeServer/DockerContainers/Shelfarr/data:/rails/storage
+      # Not CWA's ingest folder: Shelfarr stages downloads inside its output folder, and CWA's ingest scan
+      # recurses into it and imported a half-finished file. shelfarr-handoff moves finished books across.
+      - type: volume
+        source: homeserver_media_private
+        target: /ebooks
+        volume:
+          subpath: Downloads/ShelfarrOut
+      - type: volume
+        source: homeserver_media_private
+        target: /audiobooks
+        volume:
+          subpath: Tape/Audiobooks
+      - type: volume
+        source: homeserver_media_private
+        target: /downloads
+        volume:
+          subpath: Downloads/Shelfarr
     ports:
-      - 8084:8084
+      - 8084:80
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/up"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # Shelfarr add-on: Z-Library daily quota (used/limit/left + learned reset time) at GET /quota for the Shelf
+  # app. Same image and storage as Shelfarr, so it uses Shelfarr's saved Z-Library login and accepts Shelfarr
+  # API tokens (requests:read). Script: DockerContainers/Shelfarr/addons/zlib_quota.rb. Reached through the
+  # tunnel at shelfarr.plexthree.me/quota; no host port.
+  shelfarr-zlib-quota:
+    image: ghcr.io/pedro-revez-silva/shelfarr:2026.11.16.1
+    container_name: shelfarr-zlib-quota
+    command: ["./bin/rails", "runner", "/addons/zlib_quota.rb"]
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+    volumes:
+      - /Users/jarmourato/HomeServer/DockerContainers/Shelfarr/data:/rails/storage
+      - /Users/jarmourato/HomeServer/DockerContainers/Shelfarr/addons:/addons:ro
+      - /Users/jarmourato/HomeServer/DockerContainers/Shelfarr/addon-state:/addon-state
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/up"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      - shelfarr
+    restart: unless-stopped
+
+  # Moves books Shelfarr has finished (published atomically at the top of ShelfarrOut) into CWA's ingest folder,
+  # so CWA never sees Shelfarr's staging files. Skips dotfiles/folders and anything changed in the last minute.
+  shelfarr-handoff:
+    image: alpine:3.21.3
+    container_name: shelfarr-handoff
+    command:
+      - /bin/sh
+      - -c
+      - |
+        cd /dl/ShelfarrOut || exit 1
+        while :; do
+          find . -maxdepth 1 -type f ! -name '.*' -mmin +0 | while IFS= read -r f; do
+            f=$${f#./}
+            if [ -e "/dl/BooksIngest/$$f" ]; then echo "$$(date '+%F %T') waiting: $$f already in ingest"
+            elif mv -n "$$f" "/dl/BooksIngest/$$f"; then echo "$$(date '+%F %T') handed to CWA: $$f"; fi
+          done
+          sleep 15
+        done
+    volumes:
+      - type: volume
+        source: homeserver_media
+        target: /dl
+        volume:
+          subpath: Downloads
     restart: unless-stopped
 
   # Monitoring and Utilities
   checkrr:
-    image: aetaric/checkrr:latest
+    image: aetaric/checkrr:3.6.1
     container_name: checkrr
     command: ["-c", "/config/checkrr.yaml"]
     environment:
@@ -381,10 +557,26 @@ services:
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /Volumes/4TB/DockerContainers/Checkrr:/config
-      - "/Volumes/Media/Tape/TV Shows/Airing:/tv-airing"
-      - "/Volumes/Media/Tape/TV Shows/Archive:/tv-archive"
-      - /Volumes/Media/Tape/Movies:/movies
+      - /Users/jarmourato/HomeServer/DockerContainers/Checkrr:/config
+      - type: volume
+
+        source: homeserver_media
+
+        target: /tv-airing
+
+        volume:
+
+          subpath: Tape/TV Shows/Airing
+      - type: volume
+        source: homeserver_media
+        target: /tv-archive
+        volume:
+          subpath: Tape/TV Shows/Archive
+      - type: volume
+        source: homeserver_media
+        target: /movies
+        volume:
+          subpath: Tape/Movies
     ports:
       - 8585:8585
     restart: unless-stopped
@@ -392,38 +584,92 @@ services:
       - sonarr
       - radarr
 
-  # mdblist: No official linuxserver image available
-
-  autopulse:
-    image: ghcr.io/dan-online/autopulse:latest
-    container_name: autopulse
+  # Jellyfin - Media server
+  jellyfin:
+    # Pinned to an explicit tag on purpose: ':latest' floats across major versions.
+    # Migrated 10.11.11 -> 12.0 on 2026-09-09 after removing a stale duplicate /tv
+    # scan tree that would otherwise have made v12's dedupe cascade-delete the whole
+    # TV library (67,832 episodes). Backup: Jellyfin.bak-pre-v12-20260909-1005.
+    image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls61
+    container_name: jellyfin
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
-      - AUTOPULSE__APP__DATABASE_URL=sqlite://autopulse.db
+      # M4 implements SME but NOT SVE; .NET ISA detection probes with `rdvl`
+      # (an SVE instruction) and takes SIGILL. See memory: s6-hidden-app-crashes.
+      - DOTNET_EnableArm64Sve=0
     volumes:
-      - /Volumes/4TB/DockerContainers/Autopulse:/config
-    ports:
-      - 2875:2875
-    restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      - sonarr
-      - radarr
+      - /Users/jarmourato/HomeServer/DockerContainers/Jellyfin:/config
+      - type: volume
 
-  # Note: Many *arr services don't have official Docker images
-  # Removed: huntarr, labelarr, lingarr, posteria, posterizarr, pulsarr, 
-  # recommendarr, reiverr, suggestarr (no official images available)
+        source: homeserver_media
+
+        target: /tv
+
+        volume:
+
+          subpath: Tape/TV Shows
+      - type: volume
+        source: homeserver_media
+        target: /movies
+        volume:
+          subpath: Tape/Movies
+      - type: volume
+        source: homeserver_media
+        target: /edm-live-sets
+        volume:
+          subpath: Tape/Music/Live EDM Sets
+      - type: volume
+        source: homeserver_media
+        target: /live-concerts
+        volume:
+          subpath: Tape/Music/Live Concerts
+    ports:
+      - 8096:8096
+    restart: unless-stopped
+
+  # PlexTraktSync - Two-way sync between Plex and Trakt (ratings + watch history)
+  plextraktsync:
+    image: ghcr.io/taxel/plextraktsync:0.35.23
+    container_name: plextraktsync
+    command: watch
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+    volumes:
+      - /Users/jarmourato/HomeServer/DockerContainers/PlexTraktSync:/app/config
+    restart: unless-stopped
+    # First run: docker compose run --rm plextraktsync login
 
   # Cloudflare Tunnel for secure external access
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.11.2
     container_name: cloudflared
     command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
     restart: unless-stopped
 
+  # Brokarr - friends' accounts on CWA/Komga/Shelfarr (and more), one Brokarr login per friend
+  brokarr:
+    image: ghcr.io/jarmourato/brokarr@sha256:64471cf964e4b9a421a6706ab0635d176d7302777b0dddc9521e021196995c88  # v0.3.2 (own image, pinned by digest)
+    container_name: brokarr
+    env_file:
+      - ./brokarr.env
+    volumes:
+      - /Users/jarmourato/HomeServer/DockerContainers/Brokarr/data:/data
+    ports:
+      - 8765:8765
+    restart: unless-stopped
+
+
+volumes:
+  homeserver_media:
+    external: true
+  # Same share mounted with dir_mode=0700/file_mode=0600 (made by smb-volume.sh). Shelfarr refuses to stage
+  # downloads in a folder it can't make private, and homeserver_media always reports 0775.
+  homeserver_media_private:
+    external: true
 
 networks:
   default:
