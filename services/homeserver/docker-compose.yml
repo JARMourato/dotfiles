@@ -652,7 +652,7 @@ services:
 
   # Brokarr - friends' accounts on CWA/Komga/Shelfarr (and more), one Brokarr login per friend
   brokarr:
-    image: ghcr.io/jarmourato/brokarr@sha256:64471cf964e4b9a421a6706ab0635d176d7302777b0dddc9521e021196995c88  # v0.3.2 (own image, pinned by digest)
+    image: ghcr.io/jarmourato/brokarr@sha256:006556d196b7748a332c21fc056b414d68576419996fbf5dc199bb0a78ca106d  # v0.3.3 (own image, pinned by digest)
     container_name: brokarr
     env_file:
       - ./brokarr.env
