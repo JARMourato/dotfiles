@@ -1,7 +1,10 @@
+import os from 'node:os';
 import path from 'node:path';
+import { log } from '@clack/prompts';
 import type { ModuleV2 } from '../types';
 import { backupDefault } from '../defaults-backup';
-import { realHome, runAsUser, runCommand } from '../utils/shell';
+import { realHome, realUser, runAsUser, runCommand, runInteractive } from '../utils/shell';
+import { REMOTE_ACCESS_COMMANDS, fileVaultIsOn, loginItemScript, serverPowerCommands } from './macos-server';
 
 async function runDefaults(args: string[], opts: { dryRun: boolean }): Promise<void> {
   await runAsUser('defaults', args, { dryRun: opts.dryRun });
@@ -26,7 +29,13 @@ const macosItems = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'time-machine', label: 'Time Machine' },
   { id: 'xcode', label: 'Xcode Defaults' },
+  { id: 'remote-access', label: 'Remote access', description: 'SSH and Screen Sharing' },
+  { id: 'auto-login', label: 'Automatic login', description: 'Log in by itself after a restart (needs FileVault off)' },
+  { id: 'login-items', label: 'Login items', description: 'Open the apps in config.macos.login_items at login' },
 ];
+
+/** Server-only items: opt-in, so profiles that take the defaults are unchanged. */
+const SERVER_ITEMS = new Set(['remote-access', 'auto-login', 'login-items']);
 
 const sectionKeyByItem: Record<string, string> = {
   dock: 'dock',
@@ -93,7 +102,7 @@ export const macosModule: ModuleV2 = {
   label: 'macOS Defaults',
   description: 'Dock, Finder, keyboard, trackpad, power, screenshots, clock and more',
   items: macosItems,
-  defaultItems: macosItems.map((item) => item.id),
+  defaultItems: macosItems.map((item) => item.id).filter((id) => !SERVER_ITEMS.has(id)),
   async detect(selectedItems, _opts) {
     // defaults writes are idempotent — always re-apply to ensure they stick
     // (especially after restarts or if previously run under wrong user context)
@@ -309,6 +318,51 @@ export const macosModule: ModuleV2 = {
       if (asBool(power.require_password_immediately)) {
         await defaultsWrite('com.apple.screensaver', 'askForPassword', 1, opts.dryRun);
         await defaultsWrite('com.apple.screensaver', 'askForPasswordDelay', 0, opts.dryRun);
+      }
+      for (const command of serverPowerCommands(power)) {
+        await runCommand('sudo', command, { dryRun: opts.dryRun, continueOnError: true });
+      }
+    }
+
+    if (has('remote-access')) {
+      for (const command of REMOTE_ACCESS_COMMANDS) {
+        const result = await runCommand('sudo', command, { dryRun: opts.dryRun, continueOnError: true });
+        // bootstrap fails harmlessly when Screen Sharing is already loaded
+        if (!result.ok && command[0] === 'systemsetup') {
+          log.warn('Could not turn on Remote Login (SSH). Give the terminal Full Disk Access, or switch it on in System Settings > General > Sharing.');
+        }
+      }
+      log.warn('Screen Sharing may be view-only until it is switched on once in System Settings > General > Sharing.');
+    }
+
+    if (has('auto-login')) {
+      const user = realUser() ?? os.userInfo().username;
+      if (opts.dryRun) {
+        log.info(`[dry-run] would turn on automatic login for ${user} (macOS asks for the password)`);
+      } else {
+        const fileVault = await runCommand('fdesetup', ['status'], { continueOnError: true });
+        if (fileVaultIsOn(fileVault.stdout)) {
+          throw new Error('FileVault is on. Auto-login needs it off.');
+        }
+        const current = await runCommand('defaults', ['read', '/Library/Preferences/com.apple.loginwindow', 'autoLoginUser'], { continueOnError: true });
+        if (!(current.ok && current.stdout.trim() === user)) {
+          // macOS prompts for the password itself; it never passes through this program.
+          const set = await runInteractive('sudo', ['sysadminctl', '-autologin', 'set', '-userName', user]);
+          if (!set.ok) log.warn('Automatic login was not turned on. Set it in System Settings > Users & Groups.');
+        }
+      }
+    }
+
+    if (has('login-items')) {
+      const loginItems = Array.isArray(cfg.login_items) ? cfg.login_items.map(String) : [];
+      for (const appPath of loginItems) {
+        const script = loginItemScript(appPath);
+        const exists = await runCommand('test', ['-e', appPath], { continueOnError: true });
+        if (!exists.ok) {
+          log.warn(`Login item skipped, not installed: ${appPath}`);
+          continue;
+        }
+        await runAsUser('osascript', ['-e', script], { dryRun: opts.dryRun, continueOnError: true });
       }
     }
 
