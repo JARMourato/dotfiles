@@ -27,6 +27,7 @@ const MANAGED_FORMULAS = new Set([
   'xcbeautify',
   'xcodegen',
   'tmux',
+  'omlx',
   'docker-compose',
   'terraform',
   'ansible',

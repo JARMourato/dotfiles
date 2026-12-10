@@ -10,6 +10,7 @@ import { encryptionModule } from './encryption';
 import { homeserverModule } from './homeserver';
 import { iosModule } from './ios';
 import { languagesModule } from './languages';
+import { localaiModule } from './localai';
 import { macosModule } from './macos';
 import { macosComplexModule } from './macos-complex';
 import { masModule } from './mas';
@@ -30,6 +31,7 @@ export const modules: ModuleV2[] = [
   productivityModule,
   mediaModule,
   aiModule,
+  localaiModule,
   masModule,
   macosModule,
   macosComplexModule,
