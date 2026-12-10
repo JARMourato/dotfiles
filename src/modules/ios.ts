@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { isCancel, password, text } from '@clack/prompts';
+import { isCancel, log, password, text } from '@clack/prompts';
 import type { ModuleV2 } from '../types';
 import { detectFormulas, installFormula, installFormulas } from './helpers';
-import { brewFormulaInstalled, commandExists, realHome, runCommand } from '../utils/shell';
+import { brewFormulaInstalled, commandExists, realHome, runAsUser, runCommand } from '../utils/shell';
+import { FLOWDECK_INSTALL, simulatorCommands, xcodesInstallArgs } from './ios-config';
 
 const items = [
   { id: 'xcode', label: 'Xcode (via xcodes)', description: 'Full Xcode installation', critical: true },
@@ -12,7 +13,39 @@ const items = [
   { id: 'swiftformat', label: 'swiftformat' },
   { id: 'xcbeautify', label: 'xcbeautify' },
   { id: 'asc', label: 'App Store Connect CLI', description: 'Fast CLI for App Store Connect API' },
+  { id: 'xcodegen', label: 'xcodegen' },
+  { id: 'flowdeck', label: 'FlowDeck CLI', description: 'Build, run and test Xcode projects from the command line' },
 ];
+
+/** Items that are not plain Homebrew formulas. */
+const NON_FORMULA_ITEMS = new Set(['xcode', 'flowdeck']);
+const FLOWDECK_BIN = path.join(realHome(), '.local', 'bin', 'flowdeck');
+
+async function flowdeckInstalled(): Promise<boolean> {
+  const check = await runCommand('test', ['-x', FLOWDECK_BIN], { continueOnError: true });
+  return check.ok;
+}
+
+async function installFlowdeck(opts: { dryRun?: boolean }): Promise<void> {
+  if (await flowdeckInstalled()) return;
+  const result = await runAsUser(FLOWDECK_INSTALL[0], FLOWDECK_INSTALL.slice(1), {
+    dryRun: opts.dryRun,
+    continueOnError: true,
+    timeoutMs: 180_000,
+  });
+  if (!result.ok) {
+    throw new Error(`FlowDeck install failed: ${(result.stderr || result.stdout).trim().slice(0, 300)}`);
+  }
+  log.warn('FlowDeck needs a licence on this Mac: run `flowdeck license activate <KEY>`. A licence covers two machines, so release one first with `flowdeck license deactivate` if both are in use.');
+}
+
+/** Download the simulator runtimes named in config.ios.simulator_runtimes. */
+async function installSimulatorRuntimes(runtimes: string[] | undefined, opts: { dryRun?: boolean }): Promise<void> {
+  for (const command of simulatorCommands(runtimes)) {
+    const result = await runCommand(command[0], command.slice(1), { dryRun: opts.dryRun, continueOnError: true });
+    if (!result.ok) console.error(`  ⚠ ${command.join(' ')} failed`);
+  }
+}
 
 /**
  * Ensure the `xcodes` CLI is available.
@@ -75,14 +108,15 @@ async function ensureXcodesAuth(): Promise<void> {
 }
 
 /** Run xcodes install synchronously with full terminal access for 2FA. */
-function runXcodesInstall(dryRun?: boolean): { ok: boolean } {
+function runXcodesInstall(dryRun?: boolean, version?: string): { ok: boolean } {
+  const args = xcodesInstallArgs(version);
   if (dryRun) {
-    console.log('[dry-run] xcodes install --latest --experimental-unxip');
+    console.log(`[dry-run] xcodes ${args.join(' ')}`);
     return { ok: true };
   }
 
   try {
-    execFileSync('xcodes', ['install', '--latest', '--experimental-unxip'], {
+    execFileSync('xcodes', args, {
       stdio: 'inherit',
       env: process.env,
     });
@@ -108,7 +142,8 @@ export const iosModule: ModuleV2 = {
   label: 'iOS Dev',
   description: 'Xcode, swiftlint, swiftformat, xcbeautify, App Store Connect CLI',
   items,
-  defaultItems: items.map((item) => item.id),
+  // xcodegen and FlowDeck are opt-in so profiles that take the defaults are unchanged
+  defaultItems: items.map((item) => item.id).filter((id) => id !== 'xcodegen' && id !== 'flowdeck'),
   dependencies: ['core'],
   async detect(selectedItems) {
     const installed: string[] = [];
@@ -129,8 +164,13 @@ export const iosModule: ModuleV2 = {
       }
     }
 
+    if (selectedItems.includes('flowdeck')) {
+      if (await flowdeckInstalled()) installed.push('flowdeck');
+      else missing.push('flowdeck');
+    }
+
     // Brew formulas
-    const formulas = selectedItems.filter((item) => item !== 'xcode');
+    const formulas = selectedItems.filter((item) => !NON_FORMULA_ITEMS.has(item));
     if (formulas.length > 0) {
       const result = await detectFormulas(formulas);
       installed.push(...result.installed);
@@ -143,16 +183,22 @@ export const iosModule: ModuleV2 = {
     if (selectedItems.includes('xcode')) {
       await ensureXcodes(opts);
       if (!opts.dryRun) await ensureXcodesAuth();
-      const result = await runXcodesInstall(opts.dryRun);
+      const result = await runXcodesInstall(opts.dryRun, opts.profile.config.ios?.xcode_version);
       if (!result.ok) {
         console.error('  ⚠ xcodes install failed');
+      } else {
+        await installSimulatorRuntimes(opts.profile.config.ios?.simulator_runtimes, opts);
       }
       await copyXcodeTemplateMacros(opts);
     }
 
-    const formulas = selectedItems.filter((item) => item !== 'xcode');
+    const formulas = selectedItems.filter((item) => !NON_FORMULA_ITEMS.has(item));
     if (formulas.length > 0) {
       await installFormulas(formulas, opts);
+    }
+
+    if (selectedItems.includes('flowdeck')) {
+      await installFlowdeck(opts);
     }
   },
   async installItem(item, opts) {
@@ -160,12 +206,16 @@ export const iosModule: ModuleV2 = {
       await ensureXcodes(opts);
       if (!opts.dryRun) await ensureXcodesAuth();
       opts.pauseSpinner?.();
-      const result = await runXcodesInstall(opts.dryRun);
+      const result = await runXcodesInstall(opts.dryRun, opts.profile.config.ios?.xcode_version);
       opts.resumeSpinner?.();
       if (!result.ok) {
         console.error('  ⚠ xcodes install failed');
+      } else {
+        await installSimulatorRuntimes(opts.profile.config.ios?.simulator_runtimes, opts);
       }
       await copyXcodeTemplateMacros(opts);
+    } else if (item === 'flowdeck') {
+      await installFlowdeck(opts);
     } else {
       await installFormula(item, opts);
     }

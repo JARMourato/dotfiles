@@ -25,6 +25,8 @@ const MANAGED_FORMULAS = new Set([
   'fastlane',
   'carthage',
   'xcbeautify',
+  'xcodegen',
+  'tmux',
   'docker-compose',
   'terraform',
   'ansible',
