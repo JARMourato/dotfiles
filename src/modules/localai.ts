@@ -19,7 +19,7 @@ import {
 } from './localai-config';
 
 const items = [
-  { id: 'omlx', label: 'oMLX', description: 'Local model server for Apple Silicon', critical: true },
+  { id: 'omlx', label: 'oMLX', description: 'Local model server for Apple Silicon' },
   { id: 'omlx-service', label: 'oMLX background service', description: 'Write its settings and start it at login' },
 ];
 
