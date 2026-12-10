@@ -203,6 +203,15 @@ While false, the module installs Plex, clones the homeserver repo and decrypts i
 - `--profile server --dry-run` output is the same before and after, apart from the Plex link wording.
 - Real install is only ever run on the Mac mini.
 
+## Changed while building (2026-12-10)
+
+- Simulator runtimes are their own `ios` item, `simulators`, so a failed download is retried on the next run.
+- Xcode is installed with `--select`, so it becomes the active developer folder.
+- Auto-login with FileVault on warns and carries on instead of stopping the other macOS items.
+- Without `gh auth login`, the homeserver clone and runner registration are skipped with a message.
+- oMLX's settings are re-applied when the profile's address, port, model folder or memory limit changes.
+- The oMLX install is not marked must-have, because dry runs report a false failure for must-have items that are not installed yet.
+
 ## Left to the builder
 
 - Check on the Mac mini whether Prowlarr and Jellyfin still need `DOTNET_EnableArm64Sve=0`; the compose file sets it for a crash seen on the M4.
