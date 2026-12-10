@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { log } from '@clack/prompts';
 import type { InstallOptions, ModuleV2 } from '../types';
-import { getKeychainPassword, setKeychainPassword } from '../utils/keychain';
 import { brewFormulaInstalled, realHome, realUser, runAsUser, runCommand } from '../utils/shell';
 import {
   OMLX_KEYCHAIN_SERVICE,
@@ -15,6 +14,8 @@ import {
   parseOmlxSettings,
   redactSettings,
   resolveLocalAiSettings,
+  settingsApplied,
+  storeApiKey,
   type LocalAiSettings,
 } from './localai-config';
 
@@ -52,14 +53,35 @@ async function installOmlx(settings: LocalAiSettings, opts: InstallOptions): Pro
   }
 }
 
-/** The key lives in the login keychain; it is created on first use. */
+/** `security`, run as the real user so the key lands in their keychain even under sudo. Never throws. */
+const security = (cmd: string, args: string[]) => runAsUser(cmd, args, { continueOnError: true });
+
+/** The key lives in the login keychain; it is created on first use. Its value is never logged. */
 async function apiKeyFor(settings: LocalAiSettings): Promise<string | null> {
   if (settings.listen !== 'all') return null;
-  const existing = await getKeychainPassword(OMLX_KEYCHAIN_SERVICE, currentUser());
-  if (existing) return existing;
+  const existing = await security('security', ['find-generic-password', '-s', OMLX_KEYCHAIN_SERVICE, '-a', currentUser(), '-w']);
+  if (existing.ok && existing.stdout.trim()) return existing.stdout.trim();
   const key = generateApiKey();
-  await setKeychainPassword(key, OMLX_KEYCHAIN_SERVICE, currentUser());
+  await storeApiKey(security, currentUser(), key);
   return key;
+}
+
+/** Read the settings file; a missing file is null. */
+async function readSettingsText(): Promise<string | null> {
+  try {
+    return await fs.readFile(SETTINGS_PATH, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+/** When the tool runs under sudo, hand files in the user's home back to the user. */
+async function giveToUser(target: string): Promise<void> {
+  const sudoUser = process.env.SUDO_USER;
+  if (sudoUser && process.getuid?.() === 0) {
+    await runCommand('chown', ['-R', sudoUser, target], { continueOnError: true });
+  }
 }
 
 async function waitForHealth(port: number): Promise<boolean> {
@@ -80,13 +102,7 @@ async function startService(settings: LocalAiSettings, opts: InstallOptions): Pr
     return;
   }
 
-  let text: string | null = null;
-  try {
-    text = await fs.readFile(SETTINGS_PATH, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  const existing = parseOmlxSettings(text);
+  const existing = parseOmlxSettings(await readSettingsText());
 
   const merged = buildOmlxSettings(existing, settings, await apiKeyFor(settings));
   await fs.mkdir(path.dirname(SETTINGS_PATH), { recursive: true });
@@ -95,6 +111,8 @@ async function startService(settings: LocalAiSettings, opts: InstallOptions): Pr
   });
   await fs.writeFile(SETTINGS_PATH, `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 });
   await fs.chmod(SETTINGS_PATH, 0o600);
+  await giveToUser(path.dirname(SETTINGS_PATH));
+  await giveToUser(settings.modelDir);
 
   const restart = await runAsUser('brew', ['services', 'restart', 'omlx'], { continueOnError: true });
   if (!restart.ok) {
@@ -119,7 +137,7 @@ export const localaiModule: ModuleV2 = {
   items,
   defaultItems: items.map((item) => item.id),
   dependencies: ['core', 'ios'],
-  async detect(selectedItems) {
+  async detect(selectedItems, opts) {
     const installed: string[] = [];
     const missing: string[] = [];
 
@@ -128,7 +146,14 @@ export const localaiModule: ModuleV2 = {
       else missing.push('omlx');
     }
     if (selectedItems.includes('omlx-service')) {
-      if (await serviceStarted()) installed.push('omlx-service');
+      // Running is not enough: a changed address, port, folder or memory limit must be written and the service restarted.
+      let applied = false;
+      try {
+        applied = settingsApplied(parseOmlxSettings(await readSettingsText()), resolveLocalAiSettings(opts.profile, realHome()));
+      } catch {
+        applied = false; // unreadable settings: the install step reports it properly
+      }
+      if (applied && await serviceStarted()) installed.push('omlx-service');
       else missing.push('omlx-service');
     }
 

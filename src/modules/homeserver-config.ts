@@ -12,7 +12,8 @@ export interface HomeserverSettings {
   startServices: boolean;
 }
 
-const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** Each part starts with a letter or digit, so it can never be read as a command option. */
+const REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 function expandHome(value: string, home: string): string {
   if (value === '~') return home;
@@ -33,13 +34,12 @@ export function resolveHomeserverSettings(profile: ProfileConfig, home: string):
     throw new Error(`Invalid config.homeserver.repo: ${repo} (use owner/name)`);
   }
 
-  return {
-    source,
-    repo,
-    repoDir: expandHome(cfg.repo_dir ?? '~/Workspace/Git/homeserver', home),
-    plexDataDir: expandHome(cfg.plex_data_dir ?? '/Volumes/4TB/Plex Media Server', home),
-    startServices: cfg.start_services ?? true,
-  };
+  const repoDir = expandHome(cfg.repo_dir ?? '~/Workspace/Git/homeserver', home);
+  const plexDataDir = expandHome(cfg.plex_data_dir ?? '/Volumes/4TB/Plex Media Server', home);
+  if (!path.isAbsolute(repoDir)) throw new Error(`config.homeserver.repo_dir must be an absolute path or start with ~: ${repoDir}`);
+  if (!path.isAbsolute(plexDataDir)) throw new Error(`config.homeserver.plex_data_dir must be an absolute path or start with ~: ${plexDataDir}`);
+
+  return { source, repo, repoDir, plexDataDir, startServices: cfg.start_services ?? true };
 }
 
 /** '/Volumes/Data/Plex Media Server' -> '/Volumes/Data'. A path outside /Volumes is on the internal disk: null. */

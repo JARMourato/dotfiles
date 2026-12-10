@@ -104,6 +104,35 @@ export function buildOmlxSettings(existing: Json, s: LocalAiSettings, apiKey: st
   return out;
 }
 
+export type Exec = (cmd: string, args: string[]) => Promise<{ ok: boolean; stdout: string; stderr: string }>;
+
+/**
+ * Store the key in the login keychain. The command's own error text repeats
+ * its arguments, key included, so a failure is reported with a fixed message.
+ */
+export async function storeApiKey(exec: Exec, user: string, key: string): Promise<void> {
+  const result = await exec('security', ['add-generic-password', '-U', '-s', OMLX_KEYCHAIN_SERVICE, '-a', user, '-w', key]);
+  if (!result.ok) {
+    throw new Error('Could not store the oMLX key in the login keychain. Unlock it (security unlock-keychain) and run again.');
+  }
+}
+
+/** True when the settings file already holds everything buildOmlxSettings would set. */
+export function settingsApplied(existing: Json, s: LocalAiSettings): boolean {
+  const server = isObject(existing.server) ? existing.server : {};
+  const model = isObject(existing.model) ? existing.model : {};
+  const auth = isObject(existing.auth) ? existing.auth : {};
+  const memory = isObject(existing.memory) ? existing.memory : {};
+
+  if (server.host !== (s.listen === 'all' ? '0.0.0.0' : '127.0.0.1')) return false;
+  if (server.port !== s.port) return false;
+  const dirs = model.model_dirs;
+  if (!Array.isArray(dirs) || dirs.length !== 1 || dirs[0] !== s.modelDir) return false;
+  if (s.listen === 'all' && !(typeof auth.api_key === 'string' && auth.api_key.length > 0)) return false;
+  if (s.memoryGuardGb !== undefined && memory.memory_guard_custom_ceiling_gb !== s.memoryGuardGb) return false;
+  return true;
+}
+
 /** A copy that is safe to print. */
 export function redactSettings(settings: Json): Json {
   const out: Json = { ...settings };

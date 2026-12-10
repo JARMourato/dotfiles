@@ -11,7 +11,7 @@ import {
   volumeRoot,
   type HomeserverSettings,
 } from './homeserver-config';
-import { installCasks } from './helpers';
+import { ghSignedIn, installCasks } from './helpers';
 import { commandExists, realHome, runAsUser, runCommand } from '../utils/shell';
 import { getKeychainPassword } from '../utils/keychain';
 
@@ -80,6 +80,10 @@ async function ensureRepoClone(settings: HomeserverSettings, dryRun: boolean): P
   const { repo, repoDir } = settings;
 
   if (!(await pathExists(repoDir)) && !(await isSymlink(repoDir))) {
+    if (!dryRun && !(await ghSignedIn())) {
+      log.warn(`The homeserver repo was not cloned: the GitHub CLI is not signed in. Run \`gh auth login\`, then run this profile again.`);
+      return;
+    }
     if (!dryRun) await fs.mkdir(path.dirname(repoDir), { recursive: true });
     const clone = await runAsUser('gh', ['repo', 'clone', repo, repoDir], { dryRun, continueOnError: true });
     if (!clone.ok) throw new Error(`Could not clone ${repo}: ${clone.stderr.trim().slice(0, 300)}`);

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { log } from '@clack/prompts';
 import type { InstallOptions, ModuleV2 } from '../types';
 import { runAsUser, runCommand } from '../utils/shell';
+import { ghSignedIn } from './helpers';
 import {
   configArgs,
   daemonLabel,
@@ -155,7 +156,12 @@ export const runnerModule: ModuleV2 = {
       await createUser(s, opts);
     }
 
-    if (selectedItems.includes('register')) {
+    const signedIn = opts.dryRun || await ghSignedIn();
+    if (selectedItems.includes('register') && !signedIn) {
+      log.warn('Runners were not registered: the GitHub CLI is not signed in. Run `gh auth login` as an admin of the repos, then run this profile again.');
+    }
+
+    if (selectedItems.includes('register') && signedIn) {
       let tag = 'v0.0.0';
       let host = 'mac';
       if (!opts.dryRun) {
@@ -173,6 +179,10 @@ export const runnerModule: ModuleV2 = {
     if (selectedItems.includes('service')) {
       for (const repo of s.repos) {
         if (!opts.dryRun && await serviceLoaded(repo)) continue;
+        if (!opts.dryRun && !(await isRegistered(s, repo))) {
+          log.warn(`No service for ${repo} yet: its runner is not registered.`);
+          continue;
+        }
         await installService(s, repo, opts);
       }
     }

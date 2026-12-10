@@ -4,7 +4,7 @@ description: "Media server plus software factory — Plex stack, Xcode, coding a
 core: [jq, curl, wget, tree, bat, fd, ripgrep, htop, bun, gh, tmux]
 terminal: [oh-my-zsh, powerline, theme, fonts]
 languages: []
-ios: [xcode, swiftlint, swiftformat, xcbeautify, asc, xcodegen, flowdeck]
+ios: [xcode, simulators, swiftlint, swiftformat, xcbeautify, asc, xcodegen, flowdeck]
 cloud: [orbstack, docker-compose]
 apps: [tailscale-app, google-chrome]
 ai: [claude, claude-code, codex]

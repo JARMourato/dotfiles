@@ -4,7 +4,7 @@ import { log } from '@clack/prompts';
 import type { ModuleV2 } from '../types';
 import { backupDefault } from '../defaults-backup';
 import { realHome, realUser, runAsUser, runCommand, runInteractive } from '../utils/shell';
-import { REMOTE_ACCESS_COMMANDS, fileVaultIsOn, loginItemScript, serverPowerCommands } from './macos-server';
+import { REMOTE_ACCESS_COMMANDS, autoLoginArgs, fileVaultIsOn, loginItemScript, serverPowerCommands } from './macos-server';
 
 async function runDefaults(args: string[], opts: { dryRun: boolean }): Promise<void> {
   await runAsUser('defaults', args, { dryRun: opts.dryRun });
@@ -341,13 +341,13 @@ export const macosModule: ModuleV2 = {
         log.info(`[dry-run] would turn on automatic login for ${user} (macOS asks for the password)`);
       } else {
         const fileVault = await runCommand('fdesetup', ['status'], { continueOnError: true });
-        if (fileVaultIsOn(fileVault.stdout)) {
-          throw new Error('FileVault is on. Auto-login needs it off.');
-        }
         const current = await runCommand('defaults', ['read', '/Library/Preferences/com.apple.loginwindow', 'autoLoginUser'], { continueOnError: true });
-        if (!(current.ok && current.stdout.trim() === user)) {
+        if (fileVaultIsOn(fileVault.stdout)) {
+          // Warn and carry on: the remaining macOS items must still be applied.
+          log.warn('Automatic login was not turned on: FileVault is on, and auto-login needs it off. Turn FileVault off in System Settings > Privacy & Security, then run again.');
+        } else if (!(current.ok && current.stdout.trim() === user)) {
           // macOS prompts for the password itself; it never passes through this program.
-          const set = await runInteractive('sudo', ['sysadminctl', '-autologin', 'set', '-userName', user]);
+          const set = await runInteractive('sudo', autoLoginArgs(user));
           if (!set.ok) log.warn('Automatic login was not turned on. Set it in System Settings > Users & Groups.');
         }
       }
@@ -362,7 +362,10 @@ export const macosModule: ModuleV2 = {
           log.warn(`Login item skipped, not installed: ${appPath}`);
           continue;
         }
-        await runAsUser('osascript', ['-e', script], { dryRun: opts.dryRun, continueOnError: true });
+        const added = await runAsUser('osascript', ['-e', script], { dryRun: opts.dryRun, continueOnError: true, timeoutMs: 20_000 });
+        if (!added.ok) {
+          log.warn(`Could not add ${appPath} to the login items (macOS may need you to allow it once on screen). Add it in System Settings > General > Login Items.`);
+        }
       }
     }
 

@@ -3,12 +3,12 @@ import { FLOWDECK_INSTALL, simulatorCommands, xcodesInstallArgs } from '../src/m
 
 describe('xcodesInstallArgs', () => {
   it('installs the latest Xcode when no version is set', () => {
-    expect(xcodesInstallArgs(undefined)).toEqual(['install', '--latest', '--experimental-unxip']);
-    expect(xcodesInstallArgs('latest')).toEqual(['install', '--latest', '--experimental-unxip']);
+    expect(xcodesInstallArgs(undefined)).toEqual(['install', '--latest', '--select', '--experimental-unxip']);
+    expect(xcodesInstallArgs('latest')).toEqual(['install', '--latest', '--select', '--experimental-unxip']);
   });
 
   it('installs a pinned version', () => {
-    expect(xcodesInstallArgs('27.2')).toEqual(['install', '27.2', '--experimental-unxip']);
+    expect(xcodesInstallArgs('27.2')).toEqual(['install', '27.2', '--select', '--experimental-unxip']);
   });
 
   it('rejects a version that could be read as an option', () => {

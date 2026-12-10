@@ -72,6 +72,7 @@ Custom profiles saved via `--edit` go to `~/.dotfiles/profiles/` and are automat
 
 The `factory` profile sets everything up but leaves the media stack off, so it can be run while the old server is still serving. To finish:
 
+0. Before the first run, sign the GitHub CLI in (`gh auth login`) as an admin of the app repos. Without it the homeserver repo is not cloned and the runners are not registered; the run says so and carries on.
 1. Activate FlowDeck: `flowdeck license activate <KEY>` (a licence covers two machines).
 2. Move the Plex data to `/Volumes/Data/Plex Media Server` and the container config to `~/HomeServer/DockerContainers`. Copy the env files that are not in git (`brokarr.env`, the Shelfarr env files) into the homeserver repo clone at `~/Workspace/Git/homeserver`.
 3. Set `config.homeserver.start_services: true` in the profile and run it again. This links the Plex data, creates the media volumes and starts the containers.

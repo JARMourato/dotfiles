@@ -12,7 +12,8 @@ export interface RunnerSettings {
 }
 
 const USER_PATTERN = /^[a-z_][a-z0-9_-]{0,30}$/;
-const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** Each part starts with a letter or digit, so it can never be read as a command option. */
+const REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const LABEL_PATTERN = /^[A-Za-z0-9_.-]+$/;
 const TAG_PATTERN = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
 const RESERVED_USERS = new Set(['root', 'daemon', 'nobody', 'admin', 'wheel']);

@@ -22,6 +22,12 @@ export const REMOTE_ACCESS_COMMANDS: string[][] = [
   ['launchctl', 'bootstrap', 'system', '/System/Library/LaunchDaemons/com.apple.screensharing.plist'],
 ];
 
+/** Turn on automatic login. `-password -` makes macOS ask for the password itself. */
+export function autoLoginArgs(user: string): string[] {
+  if (!/^[a-z_][a-z0-9_.-]*$/i.test(user)) throw new Error(`Invalid user name: ${user}`);
+  return ['sysadminctl', '-autologin', 'set', '-userName', user, '-password', '-'];
+}
+
 /** Reads `fdesetup status`. Anything that does not clearly say Off counts as On. */
 export function fileVaultIsOn(fdesetupStatusOutput: string): boolean {
   return !/FileVault is Off/i.test(fdesetupStatusOutput);
