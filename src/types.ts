@@ -41,6 +41,9 @@ export interface ProfileConfig {
   comms?: string[];
   productivity?: string[];
   ai?: string[];
+  localai?: string[];
+  runner?: string[];
+  homeserver?: string[];
   media?: string[];
   mas?: MasAppSelection[];
   macos?: string[];
@@ -59,7 +62,22 @@ export interface ProfileConfig {
     productivity?: { casks?: string[] };
     ai?: { casks?: string[]; npm?: string[] };
     core?: { formulas?: string[] };
-    ios?: { formulas?: string[] };
+    ios?: { formulas?: string[]; xcode_version?: string; simulator_runtimes?: string[] };
+    homeserver?: {
+      source?: 'bundled' | 'repo';
+      repo?: string;
+      repo_dir?: string;
+      plex_data_dir?: string;
+      start_services?: boolean;
+    };
+    localai?: {
+      model_dir?: string;
+      listen?: 'localhost' | 'all';
+      port?: number;
+      custom_kernel?: boolean;
+      memory_guard_gb?: number;
+    };
+    runner?: { user?: string; repos?: string[]; labels?: string[]; work_dir?: string };
     cloud?: { formulas?: string[]; casks?: string[] };
     cleanup?: { remove?: string[] };
     mas?: { apps?: MasAppSelection[] };
