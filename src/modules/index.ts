@@ -7,6 +7,7 @@ import { cloudModule } from './cloud';
 import { commsModule } from './comms';
 import { coreModule } from './core';
 import { encryptionModule } from './encryption';
+import { runnerModule } from './github-runner';
 import { homeserverModule } from './homeserver';
 import { iosModule } from './ios';
 import { languagesModule } from './languages';
@@ -32,6 +33,7 @@ export const modules: ModuleV2[] = [
   mediaModule,
   aiModule,
   localaiModule,
+  runnerModule,
   masModule,
   macosModule,
   macosComplexModule,
