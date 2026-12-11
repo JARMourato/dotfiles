@@ -1,7 +1,7 @@
 services:
   # Core Download Client
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls491
+    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls492
     container_name: qbittorrent
     environment:
       - PUID=${PUID}
@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
 
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls170
+    image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172
     container_name: prowlarr
     environment:
       - PUID=${PUID}
@@ -74,7 +74,7 @@ services:
     restart: unless-stopped
 
   radarr:
-    image: lscr.io/linuxserver/radarr:7.0.3.10918-ls329
+    image: lscr.io/linuxserver/radarr:7.0.3.10918-ls330
     container_name: radarr
     environment:
       - PUID=${PUID}
@@ -178,7 +178,7 @@ services:
 
   # Subtitle Management
   bazarr:
-    image: lscr.io/linuxserver/bazarr:v1.6.2-ls374
+    image: lscr.io/linuxserver/bazarr:v1.6.2-ls376
     container_name: bazarr
     environment:
       - PUID=${PUID}
@@ -205,7 +205,7 @@ services:
     restart: unless-stopped
 
   tautulli:
-    image: lscr.io/linuxserver/tautulli:v2.19.1-ls253
+    image: lscr.io/linuxserver/tautulli:v2.19.2-ls255
     container_name: tautulli
     environment:
       - PUID=${PUID}
@@ -234,7 +234,7 @@ services:
 
   # Wizarr - User invitation management for Plex/Jellyfin
   wizarr:
-    image: ghcr.io/wizarrrr/wizarr:v2026.9.1
+    image: ghcr.io/wizarrrr/wizarr:v2026.12.0
     container_name: wizarr
     environment:
       - PUID=${PUID}
@@ -264,7 +264,7 @@ services:
 
   # Posterizarr - Custom poster generator for Plex/Jellyfin
   posterizarr:
-    image: ghcr.io/fscorrupt/posterizarr:4.0.6
+    image: ghcr.io/fscorrupt/posterizarr:4.0.9
     container_name: posterizarr
     user: "${PUID}:${PGID}"
     environment:
@@ -320,7 +320,7 @@ services:
 
   # Komga - Magazine Management
   komga:
-    image: gotson/komga:1.30.2
+    image: gotson/komga:1.30.3
     container_name: komga
     environment:
       - PUID=${PUID}
@@ -458,7 +458,7 @@ services:
   # connection, and Shelfarr logs in to Z-Library's app API instead. Finished ebooks go to CWA's
   # ingest folder; it never mounts the Calibre library. API at /api/v1 (tokens: Profile > API tokens).
   shelfarr:
-    image: ghcr.io/pedro-revez-silva/shelfarr:2026.11.16.1
+    image: ghcr.io/pedro-revez-silva/shelfarr:2026.12.07.1
     container_name: shelfarr
     environment:
       - PUID=${PUID}
@@ -500,7 +500,7 @@ services:
   # API tokens (requests:read). Script: DockerContainers/Shelfarr/addons/zlib_quota.rb. Reached through the
   # tunnel at shelfarr.plexthree.me/quota; no host port.
   shelfarr-zlib-quota:
-    image: ghcr.io/pedro-revez-silva/shelfarr:2026.11.16.1
+    image: ghcr.io/pedro-revez-silva/shelfarr:2026.12.07.1
     container_name: shelfarr-zlib-quota
     command: ["./bin/rails", "runner", "/addons/zlib_quota.rb"]
     environment:
@@ -524,7 +524,7 @@ services:
   # Moves books Shelfarr has finished (published atomically at the top of ShelfarrOut) into CWA's ingest folder,
   # so CWA never sees Shelfarr's staging files. Skips dotfiles/folders and anything changed in the last minute.
   shelfarr-handoff:
-    image: alpine:3.21.3
+    image: alpine:3.25.0
     container_name: shelfarr-handoff
     command:
       - /bin/sh
@@ -590,7 +590,7 @@ services:
     # Migrated 10.11.11 -> 12.0 on 2026-09-09 after removing a stale duplicate /tv
     # scan tree that would otherwise have made v12's dedupe cascade-delete the whole
     # TV library (67,832 episodes). Backup: Jellyfin.bak-pre-v12-20260909-1005.
-    image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls61
+    image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls63
     container_name: jellyfin
     environment:
       - PUID=${PUID}
@@ -631,7 +631,7 @@ services:
 
   # PlexTraktSync - Two-way sync between Plex and Trakt (ratings + watch history)
   plextraktsync:
-    image: ghcr.io/taxel/plextraktsync:0.35.23
+    image: ghcr.io/taxel/plextraktsync:0.35.24
     container_name: plextraktsync
     command: watch
     environment:
@@ -645,7 +645,7 @@ services:
 
   # Cloudflare Tunnel for secure external access
   cloudflared:
-    image: cloudflare/cloudflared:2026.11.2
+    image: cloudflare/cloudflared:2026.12.0
     container_name: cloudflared
     command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
     restart: unless-stopped
