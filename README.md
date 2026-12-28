@@ -63,9 +63,21 @@ Built-in profiles live in `profiles/`:
 |---------|------------|
 | `work` | Full dev setup: iOS, Android, Docker, AI tools, all the apps |
 | `server` | Media/homeserver: Plex, Docker, backup scripts |
+| `factory` | Media server plus software factory: Plex stack from the homeserver repo, Xcode, Claude Code and Codex, oMLX, GitHub runners |
 | `minimal` | Core tools + terminal + shell essentials |
 
 Custom profiles saved via `--edit` go to `~/.dotfiles/profiles/` and are automatically picked up by `--profile`.
+
+### After the first `factory` run
+
+The `factory` profile sets everything up but leaves the media stack off, so it can be run while the old server is still serving. To finish:
+
+0. Before the first run, sign the GitHub CLI in (`gh auth login`) as an admin of the app repos. Without it the homeserver repo is not cloned and the runners are not registered; the run says so and carries on.
+1. Activate FlowDeck: `flowdeck license activate <KEY>` (a licence covers two machines).
+2. Move the Plex data to `/Volumes/Data/Plex Media Server` and the container config to `~/HomeServer/DockerContainers`. Copy the env files that are not in git (`brokarr.env`, the Shelfarr env files) into the homeserver repo clone at `~/Workspace/Git/homeserver`.
+3. Set `config.homeserver.start_services: true` in the profile and run it again. This links the Plex data, creates the media volumes and starts the containers.
+4. If Screen Sharing is view-only, switch it on once in System Settings > General > Sharing.
+5. Read the oMLX key for other machines with `security find-generic-password -s omlx-api-key -w`.
 
 ### Create Your Own
 
@@ -152,6 +164,7 @@ Undoes everything:
 - Removes dotfile symlinks, oh-my-zsh, powerline, fonts
 - Cleans tool data dirs (~/.pyenv, ~/.rbenv, ~/.claude, ~/.gem)
 - Removes homeserver artifacts
+- Stops the factory services (GitHub runner daemons, oMLX); the runner user, models and the homeserver clone are left in place
 - Prompts for sudo when needed
 - Shows per-item progress throughout
 

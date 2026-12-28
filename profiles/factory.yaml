@@ -1,0 +1,103 @@
+name: factory
+description: "Media server plus software factory — Plex stack, Xcode, coding agents, oMLX, GitHub runners"
+
+core: [jq, curl, wget, tree, bat, fd, ripgrep, htop, bun, gh, tmux]
+terminal: [oh-my-zsh, powerline, theme, fonts]
+languages: []
+ios: [xcode, simulators, swiftlint, swiftformat, xcbeautify, asc, xcodegen, flowdeck]
+cloud: [orbstack, docker-compose]
+apps: [tailscale-app, google-chrome]
+ai: [claude, claude-code, codex]
+localai: [omlx, omlx-service]
+runner: [user, register, service]
+mas:
+  - { id: 937984704, name: Amphetamine }
+homeserver:
+  - hostname
+  - plex
+  - automounter
+  - repo
+  - volumes
+  - plex-symlink
+  - decrypt-env
+  - docker-start
+  - backup-scripts
+macos:
+  - dock
+  - finder
+  - keyboard
+  - power
+  - menu-bar
+  - window-tiling
+  - xcode
+  - remote-access
+  - auto-login
+  - login-items
+macos_complex:
+  - spotlight
+cleanup:
+  - GarageBand.app
+  - iMovie.app
+  - Keynote.app
+  - Numbers.app
+  - Pages.app
+encryption: true
+
+config:
+  git:
+    user_name: "JARMourato"
+    user_email: "joao.armourato@gmail.com"
+  homeserver:
+    source: repo                 # the stack comes from a clone of the homeserver repo
+    repo: JARMourato/homeserver
+    plex_data_dir: /Volumes/Data/Plex Media Server
+    start_services: false        # set to true after Plex data and container config are moved, then run again
+  localai:
+    listen: all                  # reachable from other machines; a key is generated and kept in the keychain
+    port: 8000
+    custom_kernel: true          # needs full Xcode and its Metal toolchain
+  runner:
+    user: runner
+    repos: [JARMourato/Playrr, JARMourato/Reeder, JARMourato/Player]
+    labels: [self-hosted, macOS, ARM64, factory]
+  ios:
+    xcode_version: latest
+    simulator_runtimes: [iOS]
+  macos:
+    login_items:
+      - /Applications/Plex Media Server.app
+      - /Applications/OrbStack.app
+      - /Applications/Tailscale.app
+    dock:
+      autohide: false
+      tile_size: 40
+      large_size: 64
+      magnification: true
+      show_process_indicators: true
+      disable_recent_apps: true
+      disable_rearrange_spaces: true
+    finder:
+      show_status_bar: true
+      show_path_bar: true
+      sort_folders_first: true
+      preferred_view: column
+      show_external_drives: true
+      show_hard_drives: true
+    keyboard:
+      disable_auto_capitalization: true
+      disable_smart_dashes: true
+      disable_smart_quotes: true
+      disable_auto_correct: true
+      key_repeat_rate: 2
+      initial_key_repeat: 15
+      disable_press_and_hold: true
+    menu_bar:
+      show_full_date_time: true
+    window_tiling:
+      drag_to_screen_edges: false
+      drag_to_menu_bar: false
+    power:
+      sleep_on_power: 0
+      disable_power_nap: true
+      restart_after_power_failure: true
+      disable_disk_sleep: true

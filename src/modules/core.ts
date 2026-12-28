@@ -12,6 +12,7 @@ const items = [
   { id: 'htop', label: 'htop' },
   { id: 'bun', label: 'Bun' },
   { id: 'gh', label: 'GitHub CLI' },
+  { id: 'tmux', label: 'tmux' },
 ];
 
 export const coreModule: ModuleV2 = {
@@ -19,7 +20,8 @@ export const coreModule: ModuleV2 = {
   label: 'Core Tools',
   description: 'jq, curl, wget, tree, bat, fd, ripgrep, htop, bun, gh',
   items,
-  defaultItems: items.map((item) => item.id),
+  // tmux is opt-in so profiles that take the defaults are unchanged
+  defaultItems: items.map((item) => item.id).filter((id) => id !== 'tmux'),
   async detect(selectedItems) {
     return detectFormulas(selectedItems);
   },

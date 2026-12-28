@@ -10,6 +10,12 @@ import {
   runStreamedCommand,
 } from '../utils/shell';
 
+/** True when the GitHub CLI is signed in. Read-only. */
+export async function ghSignedIn(): Promise<boolean> {
+  const status = await runAsUser('gh', ['auth', 'status'], { continueOnError: true });
+  return status.ok;
+}
+
 export async function detectFormulas(formulas: string[]): Promise<DetectResult> {
   const installed: string[] = [];
   const missing: string[] = [];

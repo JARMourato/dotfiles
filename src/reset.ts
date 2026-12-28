@@ -36,6 +36,9 @@ const MANAGED_FORMULAS = [
   'carthage',
   'xcbeautify',
   'docker-compose',
+  'tmux',
+  'xcodegen',
+  'omlx',
   'terraform',
   'ansible',
   'awscli',
@@ -216,6 +219,35 @@ async function removeHomeserverArtifacts(dryRun: boolean): Promise<void> {
   }
 }
 
+/**
+ * Undo the factory profile's services: runner LaunchDaemons and the oMLX service.
+ * Data is left alone on purpose; the caller is told what remains.
+ */
+async function removeFactoryArtifacts(dryRun: boolean): Promise<void> {
+  const daemonsDir = '/Library/LaunchDaemons';
+  let plists: string[] = [];
+  try {
+    plists = (await fs.readdir(daemonsDir)).filter((f) => /^com\.jarmourato\.actions-runner\.[A-Za-z0-9_.-]+\.plist$/.test(f));
+  } catch {
+    // Directory unreadable — nothing to do
+  }
+  for (const file of plists) {
+    const target = path.join(daemonsDir, file);
+    await runCommand('sudo', ['launchctl', 'bootout', 'system', target], { dryRun, continueOnError: true });
+    await runCommand('sudo', ['rm', '-f', target], { dryRun, continueOnError: true });
+    log.info(`Removed runner service ${file}`);
+  }
+
+  const omlx = await runAsUser('brew', ['list', 'omlx'], { continueOnError: true });
+  if (omlx.ok) {
+    await runAsUser('brew', ['services', 'stop', 'omlx'], { dryRun, continueOnError: true });
+  }
+
+  if (plists.length > 0 || omlx.ok) {
+    log.info('Left in place (remove by hand if wanted): the runner user and its home folder, ~/.omlx (models and settings), the omlx-api-key keychain item, and the homeserver repo clone.');
+  }
+}
+
 async function removeHomebrew(dryRun: boolean): Promise<void> {
   await runCommand(
     '/bin/bash',
@@ -245,6 +277,7 @@ export async function runReset(rootDir: string, dryRun: boolean): Promise<void> 
   log.info('15) Skip machine name (safety)');
   log.info('16) Clear state files (inside ~/.dotfiles/config/)');
   log.info('17) Optionally remove Homebrew (extra prompt)');
+  log.info('18) Stop factory services (GitHub runner daemons, oMLX); their data is left in place');
 
   if (dryRun) {
     log.info(chalk.cyan('Dry run enabled: preview only, no changes were applied.'));
@@ -288,6 +321,8 @@ export async function runReset(rootDir: string, dryRun: boolean): Promise<void> 
 
   // 2) Uninstall brew formulas
   progress('Uninstalling brew formulas');
+  // Stop services before their formulas go
+  await removeFactoryArtifacts(false);
   await uninstallFormulas(MANAGED_FORMULAS, installOpts);
 
   // 3) Uninstall brew casks
